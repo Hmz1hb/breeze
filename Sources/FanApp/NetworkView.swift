@@ -609,7 +609,7 @@ private struct NetworkRouteDiagram: View {
                 Image(systemName: "globe").position(x: 166, y: Self.size.height / 2)
             }.foregroundStyle(.tertiary).font(.system(size: 15))
             if flowing {
-                TimelineView(.animation(minimumInterval: level.interval(fps: 20))) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: level != .full)) { context in
                     let phase = clock.advance(to: context.date)
                     Canvas { gc, _ in drawPackets(&gc, phase: phase) }
                 }

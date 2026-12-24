@@ -134,6 +134,21 @@ final class AppModel {
         let cutoff = Date().timeIntervalSinceReferenceDate - Double(historySeconds)
         return history.filter { $0.date.timeIntervalSinceReferenceDate >= cutoff }
     }
+    /// At most about 150 points for a chart, keeping the highest reading of each fixed time slot
+    /// so spikes survive and drawn points don't shift as new samples arrive.
+    static func thinned(_ samples: [Sample], by value: KeyPath<Sample, Double>) -> [Sample] {
+        guard let first = samples.first, let last = samples.last else { return samples }
+        let span = last.date.timeIntervalSince(first.date)
+        let slot: Double = span > 330 ? 5 : span > 150 ? 3 : 1
+        guard slot > 1 else { return samples }
+        var result: [Sample] = [], current: Double?
+        for sample in samples {
+            let index = (sample.date.timeIntervalSinceReferenceDate / slot).rounded(.down)
+            if index != current { result.append(sample); current = index }
+            else if let kept = result.last, sample[keyPath: value] > kept[keyPath: value] { result[result.count - 1] = sample }
+        }
+        return result
+    }
     var boostRemaining: String? {
         guard let boostEndsAt else { return nil }
         let seconds = max(0, Int(ceil(boostEndsAt.timeIntervalSinceNow)))

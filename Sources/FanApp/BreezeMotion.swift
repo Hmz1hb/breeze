@@ -86,12 +86,9 @@ enum BreezeMotion {
 // MARK: - Energy gate
 
 enum BreezeMotionLevel: Sendable, Equatable {
+    /// Per-frame redraws (`TimelineView`) run only at `.full`; `.background` is a visible window of an inactive app.
     case off, background, full
     var isActive: Bool { self != .off }
-    /// TimelineView minimum interval: full 1/fps, background 1/min(fps, 10).
-    func interval(fps: Double) -> Double {
-        self == .background ? 1 / min(fps, 10) : 1 / max(fps, 1)
-    }
 }
 
 extension EnvironmentValues {
@@ -544,9 +541,10 @@ struct BreezeAirflow: View {
     var body: some View {
         if !(reduceTransparency || contrast == .increased) {
             let frozen = reduceMotion || speed <= 0
-            TimelineView(.animation(minimumInterval: level.interval(fps: 30), paused: frozen || !level.isActive)) { timeline in
+            let running = !frozen && level == .full
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !running)) { timeline in
                 let velocity = 18 + 120 * speed
-                let _ = box.advance(to: timeline.date, running: !frozen && level.isActive, velocity: velocity)
+                let _ = box.advance(to: timeline.date, running: running, velocity: velocity)
                 let time = box.time, distance = box.distance
                 let speed = speed, density = density, dark = scheme == .dark
                 let color = BreezeMotion.thermalColor(heat)
@@ -595,33 +593,65 @@ struct BreezeAirflow: View {
     }
 }
 
-/// A fan symbol spinning at min(rpm / 3000, 3) rev/s under the motion gate; static under 1 RPM.
-struct BreezeFanGlyph: View {
+/// Spins its image in the render server, so a turning fan costs the app nothing per frame.
+/// Redrawing the image instead took a third of a core in the menu bar.
+final class BreezeSpinningImageView: NSImageView {
+    var revolutionsPerSecond = 0.0 { didSet { updateSpin() } }
+    private var applied = (speed: 0.0, size: CGSize.zero)
+
+    /// Real RPM slowed down 50x so individual blades stay readable, capped at three turns a second.
+    static func revolutions(rpm: Double) -> Double { rpm >= 1 ? min(rpm / 3000, 3) : 0 }
+
+    // Clicks belong to the view underneath (the status item button).
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func layout() { super.layout(); updateSpin() }
+
+    private func updateSpin() {
+        guard let layer else { return }
+        guard revolutionsPerSecond > 0, bounds.width > 0 else { layer.removeAnimation(forKey: "spin"); return }
+        // Fan speed jitters every second; restart only for a change someone could see.
+        if layer.animation(forKey: "spin") != nil, applied.size == bounds.size,
+           abs(revolutionsPerSecond - applied.speed) <= applied.speed * 0.05 { return }
+        applied = (revolutionsPerSecond, bounds.size)
+        // AppKit owns the anchor point, so turn about the centre explicitly.
+        let x = (0.5 - layer.anchorPoint.x) * bounds.width, y = (0.5 - layer.anchorPoint.y) * bounds.height
+        let start = layer.presentation().map { atan2($0.transform.m12, $0.transform.m11) } ?? 0
+        let clockwise: CGFloat = layer.superlayer?.contentsAreFlipped() == true ? 1 : -1
+        let spin = CAKeyframeAnimation(keyPath: "transform")
+        spin.values = (0...36).map { step in
+            let turned = CATransform3DRotate(CATransform3DMakeTranslation(x, y, 0),
+                                             start + clockwise * CGFloat(step) / 36 * 2 * .pi, 0, 0, 1)
+            return NSValue(caTransform3D: CATransform3DTranslate(turned, -x, -y, 0))
+        }
+        spin.duration = 1 / revolutionsPerSecond
+        spin.repeatCount = .infinity
+        spin.isRemovedOnCompletion = false
+        spin.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+        layer.add(spin, forKey: "spin")
+    }
+}
+
+/// The hero fan, turning under the motion gate; static under 1 RPM.
+struct BreezeFanGlyph: NSViewRepresentable {
     let rpm: Double
     let size: CGFloat
-    let weight: Font.Weight
-    let tint: Color
-    @State private var box = PhaseBox()
     @Environment(\.breezeMotionLevel) private var level
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(rpm: Double, size: CGFloat, weight: Font.Weight = .light, tint: Color = BreezeStyle.mint) {
-        self.rpm = rpm
-        self.size = size
-        self.weight = weight
-        self.tint = tint
+    func makeNSView(context: Context) -> BreezeSpinningImageView {
+        let view = BreezeSpinningImageView()
+        view.wantsLayer = true
+        view.image = NSImage(systemSymbolName: "fanblades.fill", accessibilityDescription: nil)
+        view.symbolConfiguration = .init(pointSize: size, weight: .light)
+        view.contentTintColor = NSColor(BreezeStyle.mint)
+        view.setAccessibilityElement(false)
+        return view
     }
-
-    var body: some View {
-        let running = level.isActive && !reduceMotion && rpm >= 1
-        TimelineView(.animation(minimumInterval: level.interval(fps: 30), paused: !running)) { timeline in
-            let _ = box.advance(to: timeline.date, running: running, velocity: 360 * min(rpm / 3000, 3))
-            Image(systemName: "fanblades.fill")
-                .font(.system(size: size, weight: weight))
-                .foregroundStyle(tint)
-                .rotationEffect(.degrees(box.distance.truncatingRemainder(dividingBy: 360)))
-        }
-        .accessibilityHidden(true)
+    func updateNSView(_ view: BreezeSpinningImageView, context: Context) {
+        view.revolutionsPerSecond = level.isActive && !reduceMotion ? BreezeSpinningImageView.revolutions(rpm: rpm) : 0
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: BreezeSpinningImageView, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
     }
 }
 

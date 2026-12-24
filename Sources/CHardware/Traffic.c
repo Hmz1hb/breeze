@@ -44,6 +44,15 @@ static BreezeAppTraffic *app(Reader *reader, int pid) {
     return entry;
 }
 
+// The callback holds its own reference because it can still run after the wait times out.
+static void refresh(Reader *reader, int64_t timeout) {
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_retain(done);
+    reader->query_all(reader->manager, ^{ dispatch_semaphore_signal(done); dispatch_release(done); });
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, timeout));
+    dispatch_release(done);
+}
+
 void *breeze_traffic_open(void) {
     void *library = dlopen("/System/Library/PrivateFrameworks/NetworkStatistics.framework/NetworkStatistics", RTLD_LAZY);
     if (!library) return NULL;
@@ -102,9 +111,7 @@ void *breeze_traffic_open(void) {
     if (!reader->manager) { free(reader); dlclose(library); return NULL; }
     add_tcp(reader->manager);
     add_udp(reader->manager);
-    dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    reader->query_all(reader->manager, ^{ dispatch_semaphore_signal(done); });
-    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
+    refresh(reader, 2 * NSEC_PER_SEC);
     dispatch_sync(reader->queue, ^{ reader->primed = 1; });
     return reader;
 }
@@ -112,9 +119,7 @@ void *breeze_traffic_open(void) {
 int breeze_traffic_read(void *opaque, BreezeAppTraffic *rows, int capacity) {
     Reader *reader = opaque;
     if (!reader) return -1;
-    dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    reader->query_all(reader->manager, ^{ dispatch_semaphore_signal(done); });
-    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC));
+    refresh(reader, NSEC_PER_SEC);
     __block int written = 0;
     dispatch_sync(reader->queue, ^{
         for (int i = 0; i < reader->count && written < capacity; i++)

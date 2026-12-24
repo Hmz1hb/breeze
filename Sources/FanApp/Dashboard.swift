@@ -584,6 +584,7 @@ private struct HistoryPlot<Domain: ScaleDomain>: View {
     @State private var scrub: Date?
 
     var body: some View {
+        let samples = AppModel.thinned(samples, by: value)
         let selected = scrub.flatMap { BreezeMotion.nearest(samples, to: $0, by: \.date) }
         let isEmpty = samples.isEmpty
         Chart {

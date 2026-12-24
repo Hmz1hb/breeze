@@ -130,3 +130,15 @@ private actor TestCoolingSession: CoolingSession {
     #expect(!csv.contains("nan"))
     #expect(csv.split(separator: "\n").count == 3)
 }
+
+@MainActor @Test func chartHistoryIsThinnedWithoutLosingSpikes() {
+    let start = Date(timeIntervalSinceReferenceDate: 1_000_000)
+    let samples = (0..<600).map { second in
+        AppModel.Sample(date: start.addingTimeInterval(Double(second)), temperature: second == 333 ? 104 : 60, rpm: 2000, cpu: nil)
+    }
+    let thinned = AppModel.thinned(samples, by: \.temperature)
+    #expect(thinned.count == 120)
+    #expect(thinned.contains { $0.temperature == 104 })
+    #expect(zip(thinned, thinned.dropFirst()).allSatisfy { $0.date < $1.date })
+    #expect(AppModel.thinned(Array(samples.prefix(120)), by: \.temperature).count == 120)
+}

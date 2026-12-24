@@ -21,17 +21,12 @@ final class BreezeMenuBarController: NSObject {
     private var notifications: [NSObjectProtocol] = []
     private var renderedReadings: [WidgetMenuBarReading]?
     private var renderedScale: CGFloat = 0
-    private var readingsImage: CGImage?
-    private var fanImage: CGImage?
-    private var labelSize = CGSize.zero
-    private var animationTimer: Timer?
+    private let fanView = BreezeSpinningImageView()
+    private var fanLeading: NSLayoutConstraint?
     private var motionObserver: NSObjectProtocol?
     private var workspaceNotifications: [NSObjectProtocol] = []
     private var screensAsleep = false
     private var systemAsleep = false
-    private var fanAngle = 0.0
-    private var fanRevolutionsPerSecond = 0.0
-    private var lastAnimationTime: TimeInterval?
     private var pendingHeight: CGFloat?
     private var resizeScheduled = false
     private var stopped = false
@@ -56,6 +51,17 @@ final class BreezeMenuBarController: NSObject {
             button.imageScaling = .scaleNone
             button.setAccessibilityLabel("Breeze")
             button.setAccessibilityHelp("Show live readings and cooling controls")
+            // The label image keeps an empty slot for the fan, which turns on its own layer.
+            fanView.wantsLayer = true
+            fanView.setAccessibilityElement(false)
+            fanView.translatesAutoresizingMaskIntoConstraints = false
+            button.addSubview(fanView)
+            let leading = fanView.leadingAnchor.constraint(equalTo: button.centerXAnchor)
+            fanLeading = leading
+            NSLayoutConstraint.activate([
+                leading, fanView.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                fanView.widthAnchor.constraint(equalToConstant: 16), fanView.heightAnchor.constraint(equalToConstant: 22),
+            ])
         }
         observeReadings()
 
@@ -156,21 +162,21 @@ final class BreezeMenuBarController: NSObject {
             .foregroundStyle(.black))
         renderer.scale = scale
         guard let image = renderer.cgImage else { return }
-        if fanImage == nil || scale != renderedScale {
+        if fanView.image == nil || scale != renderedScale {
             let iconRenderer = ImageRenderer(content: WidgetMenuBarFanIcon()
                 .frame(height: 22)
                 .environment(\.colorScheme, .light)
                 .foregroundStyle(.black))
             iconRenderer.scale = scale
             guard let icon = iconRenderer.cgImage else { return }
-            fanImage = icon
+            fanView.image = Self.template(icon, scale: scale)
         }
-        readingsImage = image
-        labelSize = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        let length = ceil(labelSize.width) + 16
+        let label = Self.template(image, scale: scale)
+        let length = ceil(label.size.width) + 16
         let lengthChanged = abs(statusItem.length - length) > 0.5
         if lengthChanged { statusItem.length = length }
-        drawLabel()
+        button.image = label
+        fanLeading?.constant = -label.size.width / 2 // The button centres its image.
         let summary = readings.map { "\($0.metric.title): \($0.value)" }.joined(separator: ", ")
         button.toolTip = summary.isEmpty ? "Breeze" : "Breeze · \(summary)"
         button.setAccessibilityValue(summary)
@@ -205,9 +211,7 @@ final class BreezeMenuBarController: NSObject {
                 .foregroundStyle(.black))
             renderer.scale = scale
             guard let cgImage = renderer.cgImage else { continue }
-            let image = NSImage(cgImage: cgImage, size: NSSize(width: CGFloat(cgImage.width) / scale, height: CGFloat(cgImage.height) / scale))
-            image.isTemplate = true
-            item.button?.image = image
+            item.button?.image = Self.template(cgImage, scale: scale)
             let summary = "\(reading.metric.title): \([reading.value, reading.secondary].compactMap { $0 }.joined(separator: " "))"
             item.button?.toolTip = "Breeze · \(summary)"
             item.button?.setAccessibilityValue(summary)
@@ -216,62 +220,14 @@ final class BreezeMenuBarController: NSObject {
 
     private func updateFanAnimation(rpm: Double) {
         guard !stopped else { return }
-        advanceFanAngle()
-        // Slow physical RPM down 50× so individual blades remain readable.
-        // Cap at three visual revolutions per second to avoid strobing at 30 fps.
-        fanRevolutionsPerSecond = motionAllowed ? min(rpm / 3000, 3) : 0
-        guard fanRevolutionsPerSecond > 0 else {
-            animationTimer?.invalidate()
-            animationTimer = nil
-            lastAnimationTime = nil
-            drawLabel()
-            return
-        }
-        // 30 fps from one visual revolution per second, 15 fps below.
-        let interval = fanRevolutionsPerSecond >= 1 ? 1.0 / 30 : 1.0 / 15
-        if let animationTimer, abs(animationTimer.timeInterval - interval) < 0.001 { return }
-        animationTimer?.invalidate()
-        lastAnimationTime = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            // This timer is installed only on the main run loop.
-            MainActor.assumeIsolated {
-                guard let self, !self.stopped else { return }
-                self.advanceFanAngle()
-                self.drawLabel()
-            }
-        }
-        timer.tolerance = timer.timeInterval * 0.1
-        animationTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        fanView.revolutionsPerSecond = motionAllowed ? BreezeSpinningImageView.revolutions(rpm: rpm) : 0
     }
 
-    private func advanceFanAngle() {
-        let now = ProcessInfo.processInfo.systemUptime
-        if let lastAnimationTime {
-            fanAngle = (fanAngle + (now - lastAnimationTime) * fanRevolutionsPerSecond * 2 * .pi)
-                .truncatingRemainder(dividingBy: 2 * .pi)
-        }
-        lastAnimationTime = now
-    }
-
-    private func drawLabel() {
-        guard let readingsImage, let fanImage, let button = statusItem.button else { return }
-        let size = labelSize
-        let angle = fanAngle
-        // Compose cached artwork instead of laying out SwiftUI on every frame.
-        // Keep a template image so AppKit still supplies menu bar/highlight colors.
-        let image = NSImage(size: size, flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.draw(readingsImage, in: rect)
-            context.saveGState()
-            context.translateBy(x: rect.minX + 8, y: rect.midY)
-            context.rotate(by: CGFloat(-angle))
-            context.draw(fanImage, in: CGRect(x: -8, y: -11, width: 16, height: 22))
-            context.restoreGState()
-            return true
-        }
-        image.isTemplate = true
-        button.image = image
+    // Template images let AppKit supply the menu bar and highlight colors.
+    private static func template(_ image: CGImage, scale: CGFloat) -> NSImage {
+        let result = NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
+        result.isTemplate = true
+        return result
     }
 
     @objc private func togglePanel(_ sender: Any?) {
@@ -448,8 +404,6 @@ final class BreezeMenuBarController: NSObject {
 
     func stop() {
         stopped = true
-        animationTimer?.invalidate()
-        animationTimer = nil
         if let motionObserver { NSWorkspace.shared.notificationCenter.removeObserver(motionObserver) }
         motionObserver = nil
         for observer in workspaceNotifications { NSWorkspace.shared.notificationCenter.removeObserver(observer) }

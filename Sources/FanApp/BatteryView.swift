@@ -394,7 +394,7 @@ private struct ChargeVessel: View {
         // -0.5...0.5 from the centre; zero when the pointer is away.
         let lean = hover.map { CGPoint(x: $0.x / size.width - 0.5, y: $0.y / size.height - 0.5) } ?? .zero
         // One timeline keeps view identity stable when flow starts or stops.
-        return TimelineView(.animation(minimumInterval: level.interval(fps: 30), paused: !animating)) { timeline in
+        return TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating || level != .full)) { timeline in
             let _ = flow.advance(to: timeline.date, running: animating, velocity: direction * (14 + power * 0.5))
             VesselCanvas(frame: VesselFrame(
                 fraction: fraction, limit: limit.map { min(max($0 / 100, 0), 1) },
