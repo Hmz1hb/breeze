@@ -99,7 +99,7 @@ struct Dashboard: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label(model.statusTitle, systemImage: "circle.fill").font(.caption).foregroundStyle(accent)
                     .contentTransition(.opacity)
-                    .breezeAnimation(.settle, value: model.statusTitle)
+                    .breezeAnimation(.settle, value: model.statusTitleKey)
                 Text("\(model.rpmLabel) RPM").font(.system(size: 21, weight: .light, design: .rounded)).breezeLive()
                 Text(model.boostRemaining.map { "Timed boost · \($0) left" } ?? "Live cooling status").font(.caption2).foregroundStyle(.secondary)
                     .breezeLive()
@@ -224,7 +224,6 @@ struct Dashboard: View {
                 Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer(minLength: 2)
                 Image(systemName: symbol).font(.caption).foregroundStyle(tint ?? accent)
-                    .breezeAnimation(.settle, value: tint)
             }
             Text(value).font(BreezeStyle.Typography.numeralL).breezeLive().lineLimit(1).minimumScaleFactor(0.7)
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -628,12 +627,11 @@ private struct HistoryPlot<Domain: ScaleDomain>: View {
     }
 }
 
-/// The curve editor's chart: preset morphs animate (caller's transaction), the live marker drifts, hover and arrow keys read the curve.
+/// The curve editor's chart: preset morphs animate (caller's transaction), the live marker steps with each reading, hover and arrow keys read the curve.
 private struct CurveChart: View {
     let configuration: CoolingConfiguration
     let liveTemperature: Double?
     @State private var scrub: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let points = configuration.points.sorted { $0.temperature < $1.temperature }
@@ -669,7 +667,7 @@ private struct CurveChart: View {
         }
     }
 
-    /// The orange live-temperature rule and a point riding the curve. Only these follow the sample with `drift`.
+    /// The orange live-temperature rule and a point riding the curve. Only these follow the sample.
     private func liveMarker(_ proxy: ChartProxy) -> some View {
         GeometryReader { geo in
             if let temperature = liveTemperature, (20...110).contains(temperature),
@@ -685,7 +683,6 @@ private struct CurveChart: View {
                             .position(x: plot.minX + x, y: plot.minY + y)
                     }
                 }
-                .animation(reduceMotion ? nil : BreezeMotion.animation(.drift, reduceMotion: false), value: temperature)
             }
         }
         .allowsHitTesting(false)

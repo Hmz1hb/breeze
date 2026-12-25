@@ -66,9 +66,7 @@ struct CoolingControlsView: View {
                 if model.boostEndsAt != nil {
                     HStack(spacing: 12) {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            Text(model.boostRemaining ?? "0:00").font(.title3.monospacedDigit())
-                                .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
-                                .breezeAnimation(.settle, value: model.boostRemaining)
+                            Text(model.boostRemaining ?? "0:00").font(.title3).breezeLive()
                                 .accessibilityLabel("Boost time remaining \(model.boostRemaining ?? "0:00")")
                         }
                         Button("End boost") { Task { await model.endTimedBoost() } }.breezeAction()

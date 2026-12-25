@@ -18,7 +18,9 @@ enum BreezeMotion {
     static let staggerCap = 6           // later siblings share the last delay (max 0.27 s)
     static let travel: CGFloat = 12     // entrance offset
 
-    enum Token: Sendable { case press, hover, settle, glide, drift, lift, enter, exit, ambient }
+    /// Never key one to a value that changes every sample: the spring outlasts the interval, so the window
+    /// is laid out at display rate forever.
+    enum Token: Sendable { case press, hover, settle, glide, lift, enter, exit, ambient }
 
     /// One-shot draws and count-ups.
     static let draw = Animation.timingCurve(0.22, 1, 0.36, 1, duration: xl)
@@ -32,7 +34,6 @@ enum BreezeMotion {
         case .hover: return .spring(response: 0.26, dampingFraction: 0.86)
         case .settle: return .spring(response: 0.36, dampingFraction: 0.88)
         case .glide: return .spring(response: 0.48, dampingFraction: 0.90)
-        case .drift: return .spring(response: 0.80, dampingFraction: 1.00)
         case .lift: return .spring(response: 0.42, dampingFraction: 0.72)
         case .enter: return .timingCurve(0.22, 1, 0.36, 1, duration: m)
         case .exit: return .timingCurve(0.4, 0, 1, 1, duration: s)
@@ -347,7 +348,7 @@ extension View {
     /// First time per session for `key`: opacity + y 12 with `enter` after `delay(index)`. Later visits render at rest.
     func breezeReveal(_ index: Int = 0, key: String) -> some View { modifier(BreezeReveal(index: index, key: key)) }
 
-    /// Rolling numerals for user-caused values, discrete results, countdowns and the hero RPM. nil leaves the text untouched.
+    /// Rolling numerals for user-caused values and discrete results. nil leaves the text untouched.
     func breezeNumeric(_ value: Double?) -> some View { modifier(BreezeNumeric(value: value)) }
 
     /// Sensor, timer and stream text: tabular digits, no content transition.
@@ -657,13 +658,12 @@ struct BreezeFanGlyph: NSViewRepresentable {
 
 // MARK: - Shapes: ring and meter
 
-/// Appears at its value (never draws from 0) and follows with `drift`. Add the label of the control it replaces.
+/// Appears at its value (never draws from 0) and steps with each reading. Add the label of the control it replaces.
 struct BreezeRing: View {
     let fraction: Double
     let lineWidth: CGFloat
     let tint: Color
     let endTint: Color?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(fraction: Double, lineWidth: CGFloat = 9, tint: Color = BreezeStyle.mint, endTint: Color? = nil) {
         self.fraction = min(max(fraction, 0), 1)
@@ -681,20 +681,18 @@ struct BreezeRing: View {
                                         startAngle: .zero, endAngle: .degrees(360)),
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(BreezeMotion.animation(.drift, reduceMotion: reduceMotion), value: fraction)
         }
         .padding(lineWidth / 2)
         .accessibilityRepresentation { ProgressView(value: fraction) }
     }
 }
 
-/// Horizontal meter at its value; follows with `drift`. `nil` is the empty track; `marker` is a 2 pt tick (e.g. target).
+/// Horizontal meter at its value; steps with each reading. `nil` is the empty track; `marker` is a 2 pt tick (e.g. target).
 struct BreezeMeter: View {
     let fraction: Double?
     let tint: Color
     let height: CGFloat
     let marker: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(fraction: Double?, tint: Color = BreezeStyle.mint, height: CGFloat = 6, marker: Double? = nil) {
         self.fraction = fraction.map { min(max($0, 0), 1) }
@@ -704,7 +702,6 @@ struct BreezeMeter: View {
     }
 
     var body: some View {
-        let animation = BreezeMotion.animation(.drift, reduceMotion: reduceMotion)
         let value = fraction ?? 0
         GeometryReader { geo in
             ZStack(alignment: .leading) {
@@ -713,13 +710,11 @@ struct BreezeMeter: View {
                 Capsule().fill(tint)
                     .frame(width: max(geo.size.width * value, value > 0 ? height : 0), height: height)
                     .opacity(value > 0 ? 1 : 0)
-                    .animation(animation, value: fraction)
                 if let marker {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(Color.primary.opacity(0.6))
                         .frame(width: 2, height: height + 4)
                         .offset(x: min(max(geo.size.width * marker - 1, 0), geo.size.width - 2))
-                        .animation(animation, value: marker)
                 }
             }
             .frame(maxHeight: .infinity)

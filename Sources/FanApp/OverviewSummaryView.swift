@@ -20,7 +20,7 @@ struct OverviewSummaryView: View {
                         .foregroundStyle(state == .noReading ? Color.secondary : BreezeStyle.mint)
                     Text(model.statusTitle).font(.system(size: 27, weight: .semibold, design: .rounded))
                         .contentTransition(.interpolate)
-                        .breezeAnimation(.settle, value: model.statusTitle)
+                        .breezeAnimation(.settle, value: model.statusTitleKey)
                     Text(model.statusDetail).font(.subheadline).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
@@ -98,7 +98,7 @@ struct OverviewSummaryView: View {
                     Text("HOTTEST").font(caption).foregroundStyle(.secondary)
                 case .still, .moving:
                     BreezeFanGlyph(rpm: fastestRPM, size: 28)
-                    Text(model.rpmLabel).font(numeral).breezeNumeric(fastestRPM)
+                    Text(model.rpmLabel).font(numeral).breezeLive()
                     Text("RPM").font(caption).foregroundStyle(.secondary)
                 }
             }

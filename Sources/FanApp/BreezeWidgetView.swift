@@ -136,7 +136,6 @@ struct BreezeWidgetView: View {
                                 .font(.system(size: metric == .temperature ? 34 : 28, weight: .medium, design: .rounded))
                                 .tracking(-1).breezeLive().lineLimit(1).minimumScaleFactor(0.65)
                                 .foregroundStyle(metric == .temperature ? BreezeMotion.thermalColor(heat) : Color.primary)
-                                .breezeAnimation(.settle, value: heat)
                             Text(metric == .temperature ? "Hottest die sensor" : fanCaption)
                                 .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -183,13 +182,11 @@ struct BreezeWidgetView: View {
             Text(model.statusTitle).font(.system(size: 11, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
-                .breezeAnimation(.settle, value: model.statusTitle)
+                .breezeAnimation(.settle, value: model.statusTitleKey)
             Spacer(minLength: 4)
             if let remaining = model.boostRemaining {
                 Text(remaining).font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit().foregroundStyle(BreezeStyle.mint)
-                    .contentTransition(.numericText(countsDown: true))
-                    .breezeAnimation(.settle, value: remaining)
+                    .breezeLive().foregroundStyle(BreezeStyle.mint)
                     .accessibilityLabel("Boost time remaining: \(remaining)")
                     .transition(.breezeFade)
             } else {
@@ -293,7 +290,6 @@ struct BreezeWidgetView: View {
                                     .overlay(alignment: .bottom) {
                                         RoundedRectangle(cornerRadius: 3).fill(BreezeStyle.blue.opacity(0.8))
                                             .frame(height: proxy.size.height * min(1, max(0, (cores[index]?.used ?? 0) / 100)))
-                                            .breezeAnimation(.drift, value: cores[index]?.used)
                                     }
                             }.frame(height: 28)
                                 .accessibilityLabel("Core \(index + 1)").accessibilityValue(percent(cores[index]?.used))

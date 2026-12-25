@@ -193,6 +193,8 @@ final class AppModel {
         }
         return "System cooling"
     }
+    /// The title without its live percentage, so only a change of state animates.
+    var statusTitleKey: String { statusTitle.filter { !$0.isNumber } }
     var statusDetail: String {
         if !enabled && snapshot?.fans.contains(where: \.isManual) == true { return "Another session is setting fan targets" }
         if snapshot == nil { return "Waiting for a live hardware reading" }

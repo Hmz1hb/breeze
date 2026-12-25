@@ -401,7 +401,7 @@ private struct ChargeVessel: View {
                 tint: low ? .orange : BreezeStyle.mint, direction: direction, moving: animating,
                 phase: flow.phase, clock: flow.clock, surge: flow.clock - flow.surge,
                 pointer: hover, reduceMotion: reduceMotion))
-                .animation(BreezeMotion.animation(.drift, reduceMotion: reduceMotion), value: fraction)
+                .animation(BreezeMotion.animation(.settle, reduceMotion: reduceMotion), value: fraction)
         }
         .frame(width: size.width, height: size.height)
         .onContinuousHover { phase in

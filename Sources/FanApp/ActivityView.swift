@@ -92,9 +92,7 @@ struct ActivityView<Thermal: View>: View {
                     GeometryReader { proxy in
                         HStack(spacing: 0) {
                             Rectangle().fill(Color.blue).frame(width: proxy.size.width * (model.latest?.cpu?.user ?? 0) / 100)
-                                .breezeAnimation(.drift, value: model.latest?.cpu?.user)
                             Rectangle().fill(Color.orange).frame(width: proxy.size.width * (model.latest?.cpu?.system ?? 0) / 100)
-                                .breezeAnimation(.drift, value: model.latest?.cpu?.system)
                             Spacer(minLength: 0)
                         }.background(.primary.opacity(0.08)).clipShape(Capsule())
                     }.frame(height: 9)
@@ -240,11 +238,8 @@ struct ActivityView<Thermal: View>: View {
                         GeometryReader { proxy in
                             HStack(spacing: 0) {
                                 Rectangle().fill(.blue).frame(width: proxy.size.width * fraction(memory.app, memory.total))
-                                    .breezeAnimation(.drift, value: fraction(memory.app, memory.total))
                                 Rectangle().fill(.orange).frame(width: proxy.size.width * fraction(memory.wired, memory.total))
-                                    .breezeAnimation(.drift, value: fraction(memory.wired, memory.total))
                                 Rectangle().fill(.pink).frame(width: proxy.size.width * fraction(memory.compressed, memory.total))
-                                    .breezeAnimation(.drift, value: fraction(memory.compressed, memory.total))
                                 Spacer(minLength: 0)
                             }.background(.primary.opacity(0.08)).clipShape(Capsule())
                         }.frame(height: 10)
@@ -314,7 +309,6 @@ struct ActivityView<Thermal: View>: View {
                 Capsule().fill(.primary.opacity(0.1))
                     .overlay(alignment: .leading) {
                         Capsule().fill(color).frame(width: proxy.size.width * min(1, max(0, (value ?? 0) / 100)))
-                            .breezeAnimation(.drift, value: value)
                     }
             }.frame(height: 7)
                 .accessibilityElement(children: .ignore)

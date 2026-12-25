@@ -26,7 +26,7 @@ Motion: `.interface-design/motion.md` is the full spec; `Sources/FanApp/BreezeMo
 
 The five rules builders may not break:
 
-1. **Live telemetry never rolls.** Text fed by a sensor, a timer or a stream uses `breezeLive()`. Only values the user just caused, discrete results, countdowns and the hero RPM use `breezeNumeric`.
+1. **Live telemetry never rolls.** Text fed by a sensor, a timer or a stream uses `breezeLive()`. Only values the user just caused and discrete results use `breezeNumeric`. No animation may be keyed to a value that changes every sample: at one reading a second the spring never finishes, and the whole window is laid out at display rate.
 2. **Nothing draws from 0.** Rings, meters and the battery vessel appear at their value and then follow it. A fan ring at 0 reads as "fans stopped".
 3. **Entrances once per session.** Reveals, chart draw-ins and path draws run the first time a page or element is shown after launch (`BreezeMotion.firstTime`). On every later visit the page transition is the only motion.
 4. **No scroll-linked effects.** Content below the fold simply exists. The only scroll response is the header hairline.
