@@ -12,7 +12,7 @@ The floating sidebar and navigation cards use native Liquid Glass on macOS 26 an
 
 Use **My profiles → Save current profile…** to name and save the current editor settings, load a saved profile, or remove it from the local library. Up to 24 uniquely named profiles are stored on this Mac, independently of the last applied startup profile.
 
-**Timed boost** runs maximum cooling for 1, 5, 10, 15 or 30 minutes, then returns control to macOS. It is available in Overview, Cooling and the menu bar. End boost returns immediately; successfully applying another profile replaces the timer. Timed boosts do not replace your editor settings or saved startup profile. The timer uses elapsed wall time, including sleep; after an expired boost, waking returns to Automatic. With wake resumption disabled, waking always leaves cooling to macOS. A rejected restoration stays pending for retry; disconnection retains the existing helper/watchdog recovery behavior. Actual sleep/wake remains untested automatically.
+**Timed boost** runs maximum cooling for 1, 5, 10, 15 or 30 minutes, then returns control to macOS. It is available in Overview, Cooling and the menu bar. End boost returns immediately; successfully applying another profile replaces the timer. Timed boosts do not replace your editor settings or saved startup profile. The timer uses elapsed wall time, including sleep; after an expired boost, waking returns to Automatic. With wake resumption disabled, waking always leaves cooling to macOS. A rejected restoration stays pending for retry; after a lost connection Breeze reconnects and resumes the boost for its remaining time. Actual sleep/wake remains untested automatically.
 
 **Automatic switching** (Cooling) applies a profile while a rule holds: an app is open (by bundle ID), the Mac is on battery, it is on the power adapter, or a time window that can span midnight. Each rule stores a copy of the chosen preset, Maximum cooling, Automatic or saved profile. Rules are checked about every three seconds from top to bottom and the first match wins. When no rule matches anymore, Breeze reapplies the profile you last applied yourself (Automatic if you never applied one). Rule changes are not saved as your startup profile. Timed boosts pause switching; when a boost ends, a matching rule takes over again. Heat boost applies to every profile. Up to 24 rules are stored locally.
 
@@ -210,6 +210,10 @@ Choose a mode, edit its values, and click **Apply profile**. Applying or selecti
 The original 90°C release-to-automatic cutoff has been removed. Heat never causes Breeze to release a working override. Instead, the controller requests 100% when the configurable boost threshold is reached (default 90°C), system thermal pressure becomes serious/critical, or die readings disappear. Boost holds until temperature falls at least 3°C below the threshold. A fixed 100% request stays at 100% through that transition.
 
 This does not disable Apple's thermal protections or change the fan's maximum rating. Firmware can still reject or change an override. The app reports a firmware disagreement or restoration failure explicitly instead of describing a temperature cutoff as macOS taking over.
+
+## Keeping control
+
+If the helper disconnects, a sensor read fails or the firmware drops the override, cooling returns to macOS and Breeze takes it back: it reconnects if needed and reapplies the active profile on its next one-second check. Repeated failures back off from 2 to 30 seconds. Returning to Automatic or choosing **Disconnect helper** stops the retries, and nothing is retried until the helper is approved. While connected, Breeze opts out of App Nap so its heartbeats stay on time in the background; the Mac can still sleep. Each loss is logged: `log show --predicate 'subsystem == "local.breeze.fancontrol"' --last 1d`.
 
 ## Wake and startup
 

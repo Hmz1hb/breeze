@@ -113,6 +113,31 @@ private actor TestCoolingSession: CoolingSession {
     #expect(model.activeMode == .curve)
 }
 
+@MainActor @Test func droppedControlIsReappliedWithBackoffUntilTheUserReleasesIt() async throws {
+    let suite = "BreezeTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let session = TestCoolingSession()
+    let model = AppModel(defaults: defaults, session: session)
+    model.enabled = true
+    model.helperStatus = .enabled
+    model.configuration.manualPercent = 80
+    await model.apply()
+    // The fake session answers every heartbeat as if macOS had taken the fans back.
+    let start = Date.now
+    await model.keepControl(now: start)
+    #expect(await session.commands.map(\.action) == [.configure, .heartbeat, .configure])
+    #expect(model.appliedPercent == 80)
+    await model.keepControl(now: start.addingTimeInterval(1))
+    #expect(await session.commands.last?.action == .heartbeat)
+    await model.keepControl(now: start.addingTimeInterval(3))
+    #expect(await session.commands.last?.action == .configure)
+    await model.automatic()
+    await model.keepControl(now: start.addingTimeInterval(100))
+    #expect(await session.commands.last?.action == .heartbeat)
+    #expect(model.activeMode == .automatic)
+}
+
 @MainActor @Test func historyExportFiltersTheRangeAndLeavesUnavailableCountersEmpty() throws {
     let suite = "BreezeTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
